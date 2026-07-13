@@ -1,0 +1,52 @@
+STUDY_NAME: "LGBM_016_umbral090"
+
+dataset:
+  DATA_PATH: "./data/dataset.csv"
+  ID_VARIABLE: "patient_id"
+  TARGET_VARIABLE: "implant_survival_10y"
+  TARGET_MODEL_VARIABLE: "implant_failure_10y"
+  TARGET_POSITIVE_CLASS: "failure"
+
+training:
+  SEED: 32
+  OPTUNA_PATH: "./outputs/optuna/016_umbral090"
+  RESULTS_PATH: "./outputs/resultados/016_umbral090"
+  N_FOLDS: 5
+
+
+evaluation:
+  # Uso umbral de 0.9
+  LGBM_MANUAL_THRESHOLD: 0.9
+  TOPN_REFERENCE_N: 1000
+  TOPN_STEP: 50
+
+lgbm:
+  n_trial: 180
+  n_startup_trials: 30
+  ensemble_size: 50
+  # Parámetros fijos (valor único)
+  objective: "binary"
+  boosting: "gbdt"
+  metric: "average_precision"
+  first_metric_only: False
+  max_depth: -1
+  max_bin: 31
+  min_gain_to_split: 0.0
+  verbosity: -1
+  max_bin: 31
+  boost_from_average: true
+  force_row_wise: true
+  feature_pre_filter: false
+  extra_trees: false
+  is_unbalance: true
+  # Parámetros a optimizar (rangos [min, max])
+  learning_rate: [0.001, 0.5]
+  feature_fraction: [0.1, 1.0]
+  #bagging_fraction: [0.4, 1.0]
+  #min_child_samples: [5, 1000]
+  #max_depth: [3, 50]
+  #reg_alpha: [1.0e-6, 10.0]
+  #reg_lambda: [1.0e-6, 10.0]
+  num_leaves: [5, 200]
+  min_data_in_leaf: [1, 500]
+  num_iterations: [100, 3000]

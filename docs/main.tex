@@ -1,0 +1,548 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+
+\usepackage[a4paper,margin=2.35cm]{geometry}
+\usepackage{setspace}
+\singlespacing
+\setlength{\parindent}{0.75cm}
+\setlength{\parskip}{0.10em}
+\setlength{\emergencystretch}{3em}
+
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{longtable}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\newcommand{\Universidad}{Universidad de Buenos Aires}
+\newcommand{\Institucion}{Facultad de Ciencias Exactas y Naturales}
+\newcommand{\Carrera}{Maestría en Explotación de Datos y Descubrimiento del Conocimiento}
+\newcommand{\Materia}{Taller de Tesis I}
+\newcommand{\Alumno}{Ignacio Monteros Domogalla}
+\newcommand{\TituloTrabajo}{Predicción de supervivencia a 10 años de implantes dentales mediante aprendizaje automático sobre datos sintéticos}
+\newcommand{\AnioEntrega}{2026}
+
+\begin{document}
+
+\pagenumbering{gobble}
+\begin{titlepage}
+    \centering
+    \vspace*{1cm}
+    {\bfseries\LARGE \TituloTrabajo\par}
+    \vspace{4.8cm}
+    {\Large \Universidad\par}
+    \vspace{0.3cm}
+    {\large \Institucion\par}
+    \vspace{0.3cm}
+    {\large \Carrera\par}
+    \vspace{1.4cm}
+    {\large \Materia\par}
+    \vfill
+    \begin{flushleft}
+        \begin{tabular}{l}
+            \Alumno \\[0.2cm]
+            \AnioEntrega
+        \end{tabular}
+    \end{flushleft}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\tableofcontents
+
+\newpage
+\section{Introducción}
+
+\subsection{Contexto y motivación científica}
+
+La supervivencia de un implante dental a largo plazo es un resultado clínico favorable, pero no constituye un fenómeno homogéneo. El resultado puede depender de la interacción entre características del paciente, condiciones clínicas, hábitos, propiedades del implante y decisiones quirúrgicas o protésicas. Además, las cifras globales deben interpretarse junto con el horizonte de seguimiento, la definición del evento, la población y el tratamiento de las pérdidas de seguimiento; por eso, la literatura de largo plazo resulta más útil para contextualizar la heterogeneidad del problema que para establecer una cifra única de referencia \citep{french2021long,howe2019longterm,moraschini2015survival,kupka2024twenty}.
+
+La evidencia sobre factores asociados a la falla reúne dominios diferentes y no es completamente uniforme. Tabaquismo, diabetes, antecedentes periodontales, bruxismo, calidad ósea, localización, características del implante y decisiones del tratamiento aparecen con distinta intensidad según la población y el diseño. Los estudios que aplican aprendizaje automático agregan una perspectiva predictiva, pero también difieren en resultado, tamaño muestral, selección de predictores, validación y reporte de incertidumbre. Esta combinación motiva evaluar si un flujo multivariable puede ordenar los casos según su riesgo y, al mismo tiempo, describir qué señales utiliza, sin convertirlas en efectos causales ni en recomendaciones clínicas \citep{lu2021influencing,do2020late,ionfrida2025bruxism,shahapur2024predictive,lyakhov2022neural,zhu2025prediction}.
+
+El conjunto de datos utilizado es \textit{Dental Implant 10-Year Survival Prediction}, publicado en Kaggle \citep{kaggleDentalImplant}. La descripción de la fuente lo presenta como un dataset sintético diseñado con una estructura clínicamente plausible. La supervivencia observada en el conjunto de trabajo se encuentra en el mismo orden de magnitud que algunos valores clínicos revisados, lo que permite considerar razonable la motivación de su diseño. No obstante, esta semejanza se utiliza como contexto y no como validación clínica: no demuestra que las distribuciones conjuntas, las asociaciones entre variables o la calibración reproduzcan una población asistencial real.
+
+\subsection{Objetivos y pregunta de investigación}
+
+El objetivo general del presente trabajo es desarrollar y evaluar un flujo de análisis que permita estimar probabilidades de supervivencia y falla a diez años de un implante dental utilizando información demográfica, clínica, intraoral, implantológica y del procedimiento. La pregunta de investigación es la siguiente: ¿es posible estimar la supervivencia de un implante dental a diez años a partir de los datos disponibles e identificar qué variables resultan informativas para dicha predicción?
+
+Para responder esta pregunta, se plantean los siguientes objetivos específicos:
+
+\begin{enumerate}
+    \item Caracterizar la estructura, la calidad y la distribución del resultado en el conjunto de datos, prestando especial atención a la prevalencia de la falla.
+    \item Examinar si la combinación de variables demográficas, clínicas, intraorales, implantológicas y del procedimiento contiene señal suficiente para ordenar los casos según su riesgo de falla mejor que el azar, y si las variables informativas se distribuyen entre más de un dominio.
+    \item Evaluar si las categorías que representan condiciones asociadas con mayor riesgo en la literatura presentan tasas de falla superiores a la prevalencia global del conjunto de trabajo.
+    \item Construir perfiles exploratorios mediante K-Means y Análisis de Correspondencias Múltiples, y comparar descriptivamente sus tasas de supervivencia una vez asignados los perfiles, sin interpretarlos como clases clínicas.
+    \item Comparar una regresión logística con LightGBM mediante métricas de ranking y métricas dependientes del umbral, considerando el desbalance de la clase falla.
+    \item Estudiar la importancia y la dirección promedio de las variables mediante coeficientes logísticos, importancia gain y contribuciones SHAP, además de analizar el comportamiento de la clasificación bajo distintos umbrales.
+\end{enumerate}
+
+Dado que el conjunto de datos registra el resultado como supervivencia o falla, el problema se aborda como una tarea de clasificación binaria. Los modelos producen probabilidades y, a partir de ellas, una clasificación que depende de un umbral de corte. Por ello, el trabajo distingue entre la calidad del ordenamiento de las probabilidades y la decisión final de clasificar un registro como falla o supervivencia. El carácter sintético delimita el alcance de las conclusiones: los resultados se interpretan como evidencia exploratoria sobre este conjunto y como base para formular análisis posteriores con datos clínicos reales.
+
+\newpage
+\section{Marco teórico}
+
+\subsection{Supervivencia implantaria y factores asociados}
+
+La supervivencia de un implante describe su permanencia según el criterio de resultado definido por cada estudio; no equivale necesariamente a éxito biológico, ausencia de complicaciones o ausencia de mantenimiento protésico. Esta distinción es relevante porque las investigaciones emplean horizontes temporales, unidades de análisis y definiciones de evento diferentes. French et al. reportaron supervivencia implantaria elevada durante un seguimiento prolongado, pero también asociaciones entre falla, tabaquismo y diabetes \citep{french2021long}. En una revisión sistemática y metaanálisis de sensibilidad, Howe, Keys y Richards analizaron 18 estudios prospectivos sobre sistemas implantarios contemporáneos. La estimación tradicional de supervivencia a diez años fue de 96,4\%, pero descendió a 93,2\% al considerar de otra manera las pérdidas de seguimiento; además, el intervalo de predicción fue más amplio que el intervalo de confianza. La revisión muestra así que las cifras agregadas deben leerse en relación con el diseño, los datos faltantes y la heterogeneidad de los estudios incluidos \citep{howe2019longterm}.
+
+La evidencia clínica revisada respalda una lectura multivariable. Mahendra et al. estudiaron retrospectivamente 143 pacientes con 161 implantes y un seguimiento mínimo de cinco años; reportaron una supervivencia global de 92,5\% y asociaciones de la supervivencia con género, tabaquismo, hábitos parafuncionales, condiciones sistémicas y variables protésicas \citep{mahendra2025decoding}. La tasa de supervivencia del conjunto de datos a utilizar, 90,96\% a diez años, se encuentra en el mismo orden de magnitud que algunos valores clínicos revisados. Esta coincidencia resulta útil como referencia de plausibilidad general, pero debe interpretarse como una comparación de orden de magnitud y no como una equivalencia entre estudios.
+
+La comparación no puede transformarse en una validación clínica porque difieren el seguimiento, la población, la unidad de análisis y la definición de supervivencia o falla. Esta limitación no vuelve irrelevante a la literatura; delimita el uso que se hace de ella en este trabajo. En primer lugar, los antecedentes permiten justificar que el conjunto incluya dominios relacionados con el paciente, la salud oral, la anatomía, el implante y el procedimiento. En segundo lugar, permiten motivar una evaluación predictiva que considere combinaciones de variables en lugar de atribuir el resultado a un único factor. En esa línea, la revisión de factores de falla de Giok et al. reúne evidencia sobre condiciones sistémicas, hábitos, factores periodontales, características del implante y decisiones de tratamiento. Do et al. organizan factores de falla tardía en antecedentes del paciente, parámetros clínicos y decisiones del profesional. Por otra parte, Shahapur et al. y Lyakhov et al. muestran aplicaciones predictivas en poblaciones y diseños diferentes \citep{giok2025factors,do2020late,shahapur2024predictive,lyakhov2022neural}.
+
+La revisión crítica de modelos predictivos de Zhu et al. subraya que los resultados de distintos estudios no son automáticamente comparables: difieren la procedencia de los datos, la definición de la variable respuesta, la selección de predictores, la validación y el reporte de incertidumbre \citep{zhu2025prediction}. Por este motivo, los artículos clínicos se utilizan para contextualizar el problema, respaldar la plausibilidad general de los dominios y discutir límites; no sustituyen la validación externa del dataset ni del desempeño de los modelos.
+
+\subsection{Modelos y técnicas exploratorias}
+
+En este contexto, los métodos exploratorios permiten complementar la descripción general del conjunto con una lectura de sus posibles perfiles y asociaciones. K-Means agrupa las observaciones según la similitud de las variables seleccionadas; aplicado a este problema, permite examinar si determinadas combinaciones de características se organizan en perfiles con diferentes proporciones posteriores de supervivencia o falla. La literatura sobre patrones de falla vuelve razonable explorar este tipo de perfiles agregados antes de entrenar modelos supervisados \citep{chrcanovic2017cluster}. En la metodología se detallan los espacios de variables, las transformaciones y los criterios utilizados para construir y comparar los clusters; sus resultados se interpretan como una descripción exploratoria y no como clases clínicas \citep{macqueen1967}.
+
+El Análisis de Correspondencias Múltiples complementa esta exploración cuando el interés se centra en variables categóricas. Al representar sus modalidades en un espacio factorial, permite observar qué categorías aparecen próximas dentro de la tabla analizada y organizar posibles patrones de coocurrencia. En este trabajo, esa representación se utiliza para describir asociaciones parciales entre modalidades, no para establecer relaciones causales ni para reemplazar la clasificación supervisada \citep{le2008factominer}.
+
+La regresión logística modela el logit de la probabilidad como combinación lineal de predictores y se utiliza como baseline interpretable. LightGBM, en cambio, es un método de gradient boosting basado en árboles de decisión que puede representar relaciones no lineales e interacciones sin imponer una forma lineal global \citep{ke2017lightgbm}. La comparación entre ambos permite evaluar si una mayor flexibilidad predictiva aporta mejoras sobre una especificación lineal, sin interpretar esa comparación como una prueba causal.
+
+En un esquema de gradient boosting, los árboles se agregan de forma secuencial para corregir parte del error residual de los modelos anteriores. LightGBM utiliza una estrategia de crecimiento orientada a hojas y restricciones sobre la complejidad del árbol; esto puede mejorar la flexibilidad, pero también exige controlar el sobreajuste mediante hiperparámetros y validación. En este trabajo, esa flexibilidad se utilizó como una hipótesis metodológica para capturar combinaciones de variables, no como evidencia de que las interacciones aprendidas representen mecanismos clínicos.
+
+SHAP descompone una predicción en contribuciones aditivas basadas en valores de Shapley. En este trabajo se utiliza el promedio absoluto y la dirección promedio de las contribuciones para describir qué variables fueron informativas para las predicciones del modelo; esas medidas no representan efectos causales \citep{lundberg2017shap}.
+
+\subsection{Clasificación probabilística y desbalance}
+
+La clasificación binaria asigna cada observación a una de dos clases, pero los modelos producen primero una probabilidad estimada. La probabilidad y la clase predicha son objetos distintos: la segunda se obtiene al aplicar un umbral de corte. Por eso, el desempeño de ranking y la decisión final deben analizarse por separado.
+
+Cuando las clases están desbalanceadas y la falla representa una proporción minoritaria, una accuracy elevada puede estar explicada principalmente por la clase mayoritaria y coexistir con una baja capacidad para detectar el evento de interés. Por este motivo, se consideran ROC-AUC, precision, recall, F1 y PR-AUC como métricas de evaluación. En este contexto, las curvas Precision--Recall permiten observar con mayor claridad el compromiso entre recuperar fallas y controlar los falsos positivos \citep{saito2015precision}.
+
+Cuando una probabilidad predicha se utiliza para activar una revisión o una intervención, el umbral debe vincularse con las consecuencias de actuar y de no actuar, y no solamente con la métrica que se desea maximizar. El análisis de curvas de decisión formaliza esta cuestión mediante el beneficio neto en un rango de probabilidades umbral, pero requiere definir la acción y la relación entre los perjuicios de falsos positivos y falsos negativos \citep{vickers2006decision}. En este trabajo, ese marco se utiliza para interpretar qué información faltaría antes de trasladar los cortes estadísticos a una aplicación odontológica.
+
+\newpage
+\section{Metodología}
+
+La metodología siguió una secuencia de control de datos, exploración, construcción de perfiles, entrenamiento y evaluación. La Figura \ref{fig:pipeline-metodologico} resume la secuencia y separa el conjunto de entrenamiento/desarrollo del holdout final.
+
+\begin{figure}[H]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        node distance=0.7cm,
+        etapa/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=1.05cm, text width=2.95cm, fill=gray!8},
+        flecha/.style={-{Latex[length=2.2mm]}, thick}
+    ]
+        \node[etapa] (datos) {Conjunto de trabajo\\7000 registros};
+        \node[etapa, right=of datos] (calidad) {Control de calidad\\target y exclusiones};
+        \node[etapa, right=of calidad] (eda) {AED\\distribuciones y tasas};
+        \node[etapa, right=of eda] (explora) {Exploración\\K-Means y ACM};
+        \node[etapa, right=of explora] (modelos) {Modelos\\logística y LightGBM};
+        \node[etapa, right=of modelos] (eval) {Evaluación\\fuera de muestra y holdout};
+        \draw[flecha] (datos) -- (calidad);
+        \draw[flecha] (calidad) -- (eda);
+        \draw[flecha] (eda) -- (explora);
+        \draw[flecha] (explora) -- (modelos);
+        \draw[flecha] (modelos) -- (eval);
+    \end{tikzpicture}%
+    }
+    \caption{Flujo metodológico del análisis. La evaluación final se realizó sobre un holdout común separado antes de ajustar los modelos.}
+    \label{fig:pipeline-metodologico}
+\end{figure}
+
+\subsection{Fuente, alcance y estructura de los datos}
+
+El conjunto utilizado en este trabajo es \textit{Dental Implant 10-Year Survival Prediction}, publicado en Kaggle \citep{kaggleDentalImplant}. La versión analizada está compuesta por 7000 registros y 20 columnas. Cada fila representa un implante o procedimiento registrado para un paciente identificado mediante \texttt{patient\_id}. La variable original \texttt{implant\_survival\_10y} toma valor 1 cuando el implante sobrevive a diez años y 0 cuando falla. La competencia incluye además 3000 registros de test que no se incorporaron al análisis porque no cuentan con el resultado necesario para evaluar supervivencia o falla. Por lo tanto, los resultados presentados corresponden exclusivamente a los 7000 registros de trabajo disponibles.
+
+Para el modelado, se construyó \texttt{implant\_failure\_10y} como complemento de la variable de supervivencia y se tomó la falla como clase positiva. El identificador \texttt{patient\_id} se utilizó para controlar la partición de los datos, pero se excluyó de las matrices predictoras.
+
+El procesamiento tabular y las operaciones numéricas se realizaron con pandas y NumPy, respectivamente \citep{mckinney2010pandas,harris2020numpy}. La gestión del entorno de Python se realizó mediante \texttt{uv}, mientras que el entorno de R se fijó mediante \texttt{renv}; esta separación permitió conservar de manera independiente las versiones de las bibliotecas utilizadas en cada lenguaje \citep{ushey2026renv}.
+
+\begin{table}[H]
+\centering
+\caption{Controles de calidad y distribución del target en el conjunto de trabajo}
+\label{tab:calidad-dataset}
+\small
+\begin{tabular}{lr}
+\toprule
+Criterio & Resultado \\
+\midrule
+Registros locales & 7\,000 \\
+Columnas originales & 20 \\
+Valores faltantes & 0 \\
+Filas duplicadas & 0 \\
+\texttt{patient\_id} duplicados & 0 \\
+\midrule
+Supervivencia a diez años & 6\,367 \\
+Falla a diez años & 633 \\
+Tasa de supervivencia & 90,96\% \\
+Tasa de falla & 9,04\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Tabla \ref{tab:calidad-dataset} se calculó mediante controles directos sobre el conjunto de datos. La tasa de falla confirma el desbalance y establece la prevalencia de referencia para interpretar PR-AUC, precision y los cambios de umbral. La supervivencia local de 90,96\% se encuentra en el mismo orden de magnitud que algunos valores reportados en los estudios clínicos revisados. Esta coincidencia, junto con la correspondencia entre los dominios de variables y los factores descritos en la literatura, respalda la plausibilidad general del escenario sintético. Sin embargo, no demuestra que las distribuciones conjuntas, las asociaciones entre variables o la calibración representen una población asistencial real. En esta sección, la tasa se utiliza además como referencia descriptiva para los controles del conjunto y no como criterio de validación externa.
+
+Las variables se presentan agrupadas según su función analítica, sin alterar sus nombres originales. El bloque del paciente comprende edad, género, tabaquismo, diabetes y deficiencia de vitamina D. El bloque clínico e intraoral comprende antecedentes de periodontitis, bruxismo, higiene oral y calidad ósea. El bloque anatómico y del implante comprende ubicación mandibular o maxilar, longitud, diámetro y superficie. El bloque quirúrgico comprende momento de colocación, torque de inserción y aumento óseo. El bloque protésico comprende protocolo de carga y tipo de restauración. La variable original de supervivencia es el resultado y \texttt{patient\_id} es un identificador; ambos quedan fuera de los predictores.
+
+\begin{table}[H]
+\centering
+\caption{Variables analíticas agrupadas por dominio}
+\label{tab:variables}
+\small
+\begin{tabularx}{\textwidth}{p{3.2cm}Y}
+\toprule
+Dominio & Variables analíticas presentes en el conjunto de trabajo \\
+\midrule
+Paciente & \texttt{age}, \texttt{gender}, \texttt{smoking\_status}, \texttt{diabetes}, \texttt{vitamin\_d\_deficiency} \\
+\midrule
+Clínico e intraoral & \texttt{history\_periodontitis}, \texttt{bruxism}, \texttt{oral\_hygiene}, \texttt{bone\_quality} \\
+Implante y anatomía & \texttt{jaw\_location}, \texttt{implant\_length\_mm}, \texttt{implant\_diameter\_mm}, \texttt{implant\_surface} \\
+\midrule
+Cirugía & \texttt{placement\_timing}, \texttt{insertion\_torque\_ncm}, \texttt{bone\_augmentation} \\
+\midrule
+Prótesis & \texttt{loading\_protocol}, \texttt{restoration\_type} \\
+\midrule
+Resultado e identificación & \texttt{implant\_survival\_10y} y \texttt{patient\_id}; la etiqueta complementaria \texttt{implant\_failure\_10y} se crea en el pipeline \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Preprocesamiento y limpieza de datos}
+
+La carga preservó los nombres y los valores de las columnas. Los controles iniciales no encontraron valores faltantes, filas duplicadas ni identificadores repetidos, por lo que no se imputaron valores ni se eliminaron registros. La variable \texttt{implant\_failure\_10y} se generó como $1 - \texttt{implant\_survival\_10y}$. El resultado original y su complemento no se utilizaron como predictores.
+
+\subsection{Construcción de las matrices predictoras y selección de características}
+
+La definición de las variables predictoras se realizó en dos etapas. En primer lugar, se excluyeron \texttt{patient\_id}, \texttt{implant\_survival\_10y} e \texttt{implant\_failure\_10y} de las matrices utilizadas para el ajuste. El identificador se conservó únicamente para controlar la partición y verificar la ausencia de repeticiones entre subconjuntos.
+
+En segundo lugar, se construyeron matrices específicas para cada modelo. Las regresiones logísticas utilizaron especificaciones numéricas/binarias y especificaciones completas con codificación one-hot. Para LightGBM, las categorías ordinales de tabaquismo, higiene oral, calidad ósea, momento de colocación y protocolo de carga se transformaron a escalas numéricas, mientras que género, ubicación anatómica, superficie del implante y tipo de restauración se conservaron como variables categóricas. A partir de las variables originales se agregaron indicadores de riesgo, proxies geométricos de área, sección, volumen y relación longitud-diámetro, además de interacciones simples entre colocación, carga y restauración. Esta matriz quedó conformada por 51 atributos de entrada. Estas operaciones corresponden a la construcción e ingeniería de atributos, no a una selección automática de predictores.
+
+No se aplicaron filtros estadísticos, selección recursiva ni eliminación basada en el desempeño de un modelo para reducir la matriz. Todos los atributos definidos para LightGBM quedaron disponibles para su ajuste. El parámetro \texttt{feature\_fraction} controla el subconjunto considerado internamente por cada árbol, pero no elimina columnas de la matriz. Asimismo, gain y SHAP se calcularon después del entrenamiento con fines interpretativos y no se utilizaron para reentrenar los modelos con un subconjunto reducido. Por lo tanto, las variables destacadas en los resultados representan señales informativas dentro de la especificación utilizada, no un conjunto de factores seleccionados automáticamente.
+
+\subsection{Partición, evaluación y selección del umbral}
+
+La partición común fue estratificada por \texttt{implant\_failure\_10y}, con semilla 32 y una proporción de holdout del 20\%. La división de los datos y las transformaciones de las variables se implementaron mediante utilidades de scikit-learn \citep{pedregosa2011scikit}. El conjunto de entrenamiento/desarrollo quedó compuesto por 5\,600 registros y el holdout por 1\,400. Tanto el experimento principal como las evaluaciones con umbrales alternativos utilizaron esta misma partición, de modo que las diferencias observadas pudieran atribuirse al criterio de corte y no a una división distinta de los datos. El holdout no intervino en la selección de hiperparámetros ni del umbral; se utilizó exclusivamente para reportar el desempeño de cada escenario.
+
+\begin{table}[H]
+\centering
+\caption{Partición común del conjunto de trabajo}
+\label{tab:particion}
+\small
+\begin{tabular}{lrrp{6.3cm}}
+\toprule
+Subconjunto & Registros & Proporción & Uso \\
+\midrule
+Entrenamiento/desarrollo & 5\,600 & 80\% & Ajuste, validación cruzada estratificada, predicciones fuera de muestra y selección del umbral \\
+Holdout final & 1\,400 & 20\% & Evaluación final y cálculo de métricas reportadas \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las métricas dependientes del umbral fueron accuracy, precision, recall, F1 y matriz de confusión. ROC-AUC y PR-AUC se calcularon a partir de las probabilidades de falla, de modo que no dependen de un único punto de corte. La selección del umbral se documenta por separado para no confundir validación interna con evaluación final.
+
+Una vez seleccionados los hiperparámetros, se generaron predicciones fuera de muestra sobre el conjunto de entrenamiento/desarrollo mediante validación cruzada estratificada de cinco particiones. En cada fold se entrenaron los miembros del ensamble utilizando únicamente las observaciones de entrenamiento de ese fold y se promediaron sus probabilidades para las observaciones de validación. Al finalizar el proceso, cada observación del conjunto de desarrollo recibió una predicción producida por modelos que no la habían utilizado durante su ajuste.
+
+A partir de esas predicciones se construyó una tabla de trade-off de umbral. Se evaluaron todos los valores distintos de probabilidad observados, junto con los valores 0,0; 0,5 y 1,0. Para cada umbral, una observación se clasificó como falla cuando su probabilidad estimada fue mayor o igual al punto de corte, y se calcularon la matriz de confusión, precision, recall y F1 para la clase falla. El umbral automático se definió como aquel que maximizó el F1 de falla, entendido como la media armónica entre precision y recall. En caso de empate, se priorizó sucesivamente el mayor recall, la mayor precision y el menor umbral.
+
+Se definieron tres configuraciones de evaluación para LightGBM, todas evaluadas con el mismo esquema de ensamble y la misma regla de agregación de probabilidades: (i) un umbral manual principal de 0,5; (ii) un umbral manual restrictivo de 0,9; y (iii) un umbral seleccionado automáticamente mediante la maximización del F1 de falla sobre predicciones fuera de muestra del conjunto de entrenamiento/desarrollo. En la tercera configuración no se fijó un umbral manual: el procedimiento seleccionó el valor 0,4460346, que luego se aplicó al holdout sin utilizarlo para la selección. Ese valor se obtuvo exclusivamente a partir de las predicciones OOF del conjunto de entrenamiento/desarrollo.
+
+\subsection{Métodos estadísticos y criterios de evaluación}
+
+El análisis exploratorio de datos utilizó proporciones y tasas de falla como medidas descriptivas. Para las variables continuas se calculó la correlación de Spearman, que opera sobre rangos y resume asociaciones monótonas sin requerir una relación lineal ni normalidad bivariada \citep{spearman1904association}. En su forma clásica, para observaciones sin empates, se expresa como $\rho_s = 1 - 6\sum_i d_i^2/[n(n^2-1)]$, donde $d_i$ es la diferencia entre los rangos de cada par. En este trabajo se utilizó con finalidad exploratoria: un valor pequeño no demuestra ausencia de relaciones no monótonas ni independencia causal.
+
+Antes de interpretar K-Means se calculó la estadística de Hopkins como evidencia de tendencia al agrupamiento. El procedimiento compara distancias entre vecinos de observaciones reales y distancias análogas de puntos de referencia aleatorios; valores cercanos a 0,5 son compatibles con una distribución sin estructura de clusters marcada y valores mayores sugieren mayor tendencia al agrupamiento \citep{hopkins1954distribution}. Hopkins no determina la cantidad óptima de clusters ni valida por sí solo la utilidad de una partición, por lo que se complementó con inercia y silhouette.
+
+En el Análisis de Correspondencia Múltiple, la inercia representa la dispersión de las modalidades alrededor de la representación factorial y las contribuciones y valores $\mathrm{cos}^2$ permiten distinguir modalidades que participan en la construcción del eje de aquellas que están bien representadas en el plano. La proporción de inercia acumulada de las dos primeras dimensiones se utilizó para limitar la interpretación del mapa. El análisis se implementó en R con tidyverse, factoextra, FactoMineR, anacor y gplots; además, ggrepel se empleó para evitar la superposición de etiquetas en algunas figuras \citep{wickham2019tidyverse,kassambara2026factoextra,le2008factominer,deleeuw2009anacor,warnes2026gplots,slowikowski2026ggrepel}.
+
+La validación cruzada estratificada conservó aproximadamente la prevalencia de falla en cada fold. Las predicciones descritas anteriormente se denominan predicciones fuera de muestra (out-of-fold, OOF) porque cada observación fue predicha por modelos que no la utilizaron durante su ajuste. La optimización de LightGBM utilizó \texttt{average\_precision} como objetivo porque integra el comportamiento de precision y recall a través de los umbrales y resulta informativa cuando la clase positiva es minoritaria \citep{pedregosa2011scikit,saito2015precision}. Este criterio se mantuvo separado de la selección posterior del umbral y no se interpretó como una prueba de que el modelo estuviera clínicamente calibrado.
+
+\subsection{Análisis exploratorio de datos (AED)}
+
+El AED se orientó a describir la distribución del resultado y la heterogeneidad entre grupos. Incluyó recuentos, proporciones del target por categoría, descripción de variables continuas y correlaciones. La Figura \ref{fig:eda-tasas} se utilizó para comparar la tasa de falla entre niveles de tabaquismo, diabetes, calidad ósea, higiene, bruxismo, momento de colocación, protocolo de carga y aumento óseo. La figura conserva los nombres técnicos de las categorías para mantener la correspondencia con las variables analíticas.
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\textwidth]{figures/eda_tasa_falla_categorias.png}
+    \caption{Tasa de falla a diez años por categorías seleccionadas. La línea vertical discontinua representa la tasa global de falla del conjunto de trabajo, 9,04\%. La figura resume el análisis exploratorio de las variables categóricas del conjunto de trabajo.}
+    \label{fig:eda-tasas}
+\end{figure}
+
+Para interpretar la Figura \ref{fig:eda-tasas}, se consideró que una categoría presentaba una tasa de falla elevada cuando superaba la tasa global de falla del conjunto de trabajo, estimada en 9,04\%. La comparación también se realizó entre las categorías de una misma variable, evitando interpretar directamente como un ranking clínico las diferencias entre factores distintos. Bajo este criterio, las tasas superiores correspondieron a tabaquismo intenso (17,6\%), diabetes presente (13,3\%), la categoría \texttt{Type\_4} de \texttt{bone\_quality} (13,3\%), higiene oral pobre (12,6\%), bruxismo presente (12,1\%) y colocación inmediata (12,0\%). Si la codificación \texttt{Type\_4} siguiera la clasificación de Lekholm--Zarb, podría asociarse con una calidad ósea baja, caracterizada por una cortical delgada y un hueso trabecular de menor densidad; esta condición puede dificultar la estabilidad primaria del implante, pero no determina por sí sola la ocurrencia de una falla \citep{chrcanovic2017bonequality}. Como la fuente sintética no documenta explícitamente la clasificación clínica utilizada, en este trabajo la etiqueta se conserva como una categoría original del conjunto y su interpretación odontológica se considera contextual, no una medición clínica validada. Estas diferencias se analizan, por tanto, como señales exploratorias de heterogeneidad y deben leerse junto con el tamaño de cada categoría y el resto de los predictores.
+
+Como complemento de esta comparación por categorías, las visualizaciones del AED se generaron con matplotlib y seaborn, que se utilizaron respectivamente para construir y organizar los gráficos del análisis exploratorio \citep{hunter2007matplotlib,waskom2021seaborn}. La Figura \ref{fig:eda-soporte} concentra cuatro controles complementarios: la distribución del target, la comparación de variables continuas por clase, la relación geométrica entre longitud y diámetro y la matriz de correlaciones de Spearman.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/aed_soporte_metodologico.png}
+    \caption{Soporte gráfico del análisis exploratorio. Se muestran la distribución del target, variables continuas por clase, la relación longitud--diámetro y las correlaciones de Spearman. Las variables continuas aparecen estandarizadas únicamente para facilitar su comparación visual.}
+    \label{fig:eda-soporte}
+\end{figure}
+
+\subsection{K-Means y Análisis de Correspondencias Múltiples}
+
+K-Means se ajustó en dos espacios transformados. El perfil clínico incluyó variables del paciente, antecedentes e higiene; el perfil completo añadió variables del implante y del procedimiento. En ambos casos se excluyeron el identificador y la supervivencia del ajuste, se estandarizaron variables numéricas y se codificaron las categóricas. El rango de cantidad de clusters se examinó mediante inercia y silhouette, con apoyo de visualizadores diagnósticos de la librería Yellowbrick, mientras que Hopkins se utilizó como evidencia de tendencia al agrupamiento \citep{bengfort2019yellowbrick}. La supervivencia se calculó únicamente después de asignar clusters.
+
+\begin{table}[H]
+\centering
+\caption{Resumen de los experimentos de K-Means}
+\label{tab:kmeans}
+\small
+\begin{tabular}{lrrrrp{3.7cm}}
+\toprule
+Perfil & $k$ & Hopkins & Silhouette & Supervivencia más alta & Lectura \\
+\midrule
+Clínico/paciente & 5 & 0,9632 & 0,2405 & Cluster 2: 93,7\% & Separación interna moderada y perfiles clínicos diferenciados \\
+Completo & 4 & 0,6129 & 0,0973 & Cluster 3: 92,9\% & Estructura más débil y mayor solapamiento \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Figura \ref{fig:kmeans} combina la distribución de silhouette de ambos espacios y la supervivencia observada después de asignar los clusters. En el perfil clínico/paciente, la partición de cinco grupos organizó las observaciones principalmente según antecedentes, hábitos e higiene. El cluster 0 quedó caracterizado por la presencia de antecedentes de periodontitis; el cluster 1, por la presencia de deficiencia de vitamina D; el cluster 2 reunió pacientes algo más jóvenes, sin diabetes, periodontitis, deficiencia de vitamina D ni bruxismo, y con predominio de higiene buena; el cluster 3 se distinguió por la presencia de bruxismo; y el cluster 4, por diabetes y mayor edad. Sus supervivencias observadas fueron, respectivamente, 91,7\%, 91,1\%, 93,7\%, 88,5\% y 86,7\%, de modo que el cluster 2 presentó el valor más alto y los clusters 3 y 4 quedaron por debajo del promedio global de 91,0\%.
+
+Al incorporar variables del implante y del tratamiento, el perfil completo produjo cuatro grupos con una organización diferente. El cluster 0 mantuvo el perfil de diabetes y mayor edad; el cluster 1 se caracterizó por la presencia de un procedimiento de aumento óseo, registrado mediante \texttt{bone\_augmentation = 1}, y por un torque de inserción menor que el promedio. Esta variable indica si se realizó aumento óseo, pero no especifica la técnica, el material ni la localización del procedimiento. El cluster 2 conservó un perfil marcado por bruxismo; y el cluster 3 agrupó principalmente casos sin diabetes, bruxismo ni registro de aumento óseo (\texttt{bone\_augmentation = 0}), con torque algo mayor y mayor presencia de \texttt{bone\_quality = Type\_2}. Las supervivencias observadas fueron 86,7\%, 91,2\%, 88,5\% y 92,9\%, respectivamente. En consecuencia, los clusters resumen diferencias descriptivas en los espacios de variables utilizados y sus tasas de supervivencia se calcularon a posteriori; no constituyen clases clínicas, efectos causales ni predictores supervisados.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/kmeans_silhouette_supervivencia.png}
+    \caption{Distribución de silhouette y supervivencia a diez años por cluster en los perfiles clínico y completo. La supervivencia se incorporó después del ajuste y la línea discontinua representa la supervivencia global del conjunto de trabajo, aproximadamente 91,0\%. La figura resume la validación interna del agrupamiento y la comparación descriptiva de los perfiles.}
+    \label{fig:kmeans}
+\end{figure}
+
+El ACM se realizó sobre variables categóricas del perfil clínico, anatómico y técnico. La primera dimensión explicó 5,66\% de la inercia y la segunda 5,30\%; conjuntamente representaron 10,96\%. La Figura \ref{fig:acm-scree} muestra que no existe un salto dominante posterior, por lo que el plano Dim.1--Dim.2 se interpreta como una visualización parcial de asociaciones entre modalidades.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/acm_screeplot.png}
+    \caption{Screeplot del ACM. Las dos primeras dimensiones acumulan 10,96\% de la inercia y no se observa una dimensión dominante que justifique leer el plano como una representación completa. La figura resume la distribución de la inercia entre las dimensiones factoriales.}
+    \label{fig:acm-scree}
+\end{figure}
+
+La Figura \ref{fig:acm-categorias} muestra las modalidades categóricas mejor representadas en ese plano. La Dim.1 parece separar principalmente modalidades de calidad ósea: \texttt{bone\_quality = Type\_4} se ubica hacia coordenadas negativas, mientras que \texttt{bone\_quality = Type\_1} y \texttt{bone\_quality = Type\_2} aparecen hacia coordenadas positivas. En el lado negativo también aparecen modalidades asociadas con mayores tasas descriptivas de falla dentro del conjunto, como \texttt{smoking\_status = Heavy}, \texttt{oral\_hygiene = Poor} e \texttt{history\_periodontitis = 1}; esta proximidad factorial describe coocurrencias y no establece una clasificación clínica ni causalidad. La Dim.2 diferencia parcialmente la calidad ósea y el aumento óseo: \texttt{bone\_quality = Type\_4} y \texttt{bone\_augmentation = 1} se ubican en la zona superior del plano, frente a \texttt{bone\_quality = Type\_1}, \texttt{bone\_quality = Type\_2} y \texttt{bone\_augmentation = 0}, ubicadas en la zona inferior.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/acm_categorias_cos2.png}
+    \caption{ACM: modalidades categóricas proyectadas sobre Dim.1 y Dim.2, coloreadas según calidad de representación (\textit{cos2}).}
+    \label{fig:acm-categorias}
+\end{figure}
+
+\subsection{Modelos supervisados}
+
+La regresión logística se utilizó como modelo lineal de referencia y se comparó con LightGBM sobre el mismo holdout. La variable positiva fue \texttt{implant\_failure\_10y = 1}, correspondiente a la falla del implante a diez años. Se evaluaron tres especificaciones: una regresión numérica/binaria que utilizó las variables numéricas y binarias; una regresión completa que incorporó también las variables categóricas; y una tercera versión completa optimizada mediante búsqueda de hiperparámetros. En las tres variantes, el preprocesamiento se integró dentro de un pipeline: las variables numéricas se estandarizaron y, en las especificaciones completas, las categorías se transformaron mediante codificación one-hot, eliminando una categoría de referencia y admitiendo niveles no observados durante el ajuste. Esta organización permitió que las transformaciones se ajustaran dentro de cada partición de entrenamiento y no a partir del holdout. La versión optimizada exploró alternativas de regularización, el parámetro $C$, el ponderado de clases y el solver mediante 100 trials de Optuna con un muestreador TPE; cada configuración se evaluó sobre cinco folds estratificados de \texttt{train\_dev}, utilizando \texttt{average\_precision} para la clase falla como criterio de selección \citep{pedregosa2011scikit,akiba2019optuna}. Como la búsqueda también exploró el ponderado de clases mediante \texttt{class\_weight}, las probabilidades de la regresión logística tampoco se asumieron automáticamente calibradas. La comparación entre la regresión completa y su versión optimizada no mostró cambios sustantivos en el desempeño, por lo que la optimización se utilizó principalmente para disponer de una especificación ajustada bajo un procedimiento comparable con el empleado para LightGBM. En consecuencia, la versión completa optimizada se tomó como referencia para la comparación principal, sin interpretarla como claramente superior a la versión completa no optimizada; las otras dos variantes permitieron observar el aporte de las variables categóricas y de la optimización.
+
+LightGBM se entrenó como un ensamble de 50 boosters. Cada miembro utilizó la misma matriz de atributos y la misma configuración de hiperparámetros seleccionada durante la optimización, pero recibió una semilla distinta para introducir variación entre los ajustes. Las semillas se generaron de manera reproducible a partir de la semilla base del experimento. Para cada registro, la probabilidad \texttt{prob\_failure\_10y} se obtuvo como el promedio aritmético de las probabilidades producidas por los 50 miembros; luego, la etiqueta \texttt{predicted\_failure} se definió aplicando el umbral a esa probabilidad agregada. Las tres configuraciones de LightGBM --principal, umbral manual de 0,9 y umbral alternativo definido por maximización de F1-- mantuvieron el mismo esquema de ensamble y la misma regla de agregación de probabilidades, por lo que la comparación de umbrales modificó la regla de decisión y no la cantidad de modelos ni la forma de combinar sus salidas. El mismo esquema de 50 miembros se utilizó dentro del flujo de entrenamiento/desarrollo para obtener las predicciones empleadas en la selección del umbral alternativo.
+
+El parámetro \texttt{is\_unbalance = true} se fijó antes de la búsqueda de hiperparámetros y se mantuvo constante en las tres configuraciones de LightGBM; no formó parte del espacio explorado por Optuna. Este ajuste repondera internamente la función de pérdida para dar mayor peso a la clase minoritaria, que en este trabajo corresponde a la falla. La reponderación puede favorecer la detección de fallas, pero también desplazar la escala de las salidas y deteriorar la estimación de probabilidades individuales. Por este motivo, las salidas se utilizan principalmente para ranking y clasificación bajo umbral, no como probabilidades clínicamente calibradas.
+
+La matriz de 51 atributos se utilizó en el ajuste de cada miembro del ensamble. La Tabla \ref{tab:config-lgbm} resume los demás parámetros comprobables de la ejecución principal.
+
+\begin{table}[H]
+\centering
+\caption{Configuración comprobada del experimento LightGBM}
+\label{tab:config-lgbm}
+\small
+\begin{tabularx}{\textwidth}{p{4.2cm}Y}
+\toprule
+Elemento & Configuración efectiva \\
+\midrule
+Target positivo & \texttt{implant\_failure\_10y = 1}, falla \\
+Partición & 5\,600 registros de entrenamiento/desarrollo y 1\,400 de holdout, estratificados, semilla 32 \\
+Búsqueda & 180 trials de Optuna, 30 trials iniciales, cinco folds y objetivo \texttt{average\_precision} \\
+Mejor configuración & \texttt{learning\_rate} = 0,004941; \texttt{feature\_fraction} = 0,635279; \texttt{num\_leaves} = 86; \texttt{min\_data\_in\_leaf} = 284; \texttt{num\_iterations} = 838 \\
+Ensamble final & 50 boosters con semillas persistidas para permitir la reproducibilidad del experimento \\
+Atributos & 51 atributos, con variables originales, indicadores de riesgo, proxies geométricos e interacciones de protocolo \\
+Umbral principal & 0,5, aplicado solo al holdout para medir desempeño \\
+Balance de clases & \texttt{is\_unbalance = true} \\
+Umbrales alternativos & 0,9 manual y 0,4460346 definido por maximización de F1 de falla en entrenamiento/desarrollo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La ejecución principal utilizó el punto de corte manual 0,5. Las configuraciones comparativas conservaron el mismo esquema de ensamble: una aplicó el umbral manual 0,9 y la otra utilizó el umbral obtenido mediante el procedimiento de maximización de F1 descrito anteriormente. En los tres casos, el holdout se reservó para la evaluación final, incluida la matriz de confusión; la comparación modificó la regla de decisión aplicada a las probabilidades agregadas del ensamble.
+
+\newpage
+\section{Resultados y discusión}
+
+\subsection{Análisis exploratorio, perfiles y señales del target}
+
+El análisis exploratorio permite establecer cómo se distribuye la falla y qué heterogeneidad aparece antes de ajustar los modelos. La Figura \ref{fig:eda-tasas} muestra tasas de falla superiores a la referencia global de 9,04\% en categorías como tabaquismo intenso (17,6\%), \texttt{bone\_quality = Type\_4} (13,3\%), higiene oral pobre (12,6\%), bruxismo presente (12,1\%) y colocación inmediata (12,0\%). Estas diferencias orientan la lectura de los datos, pero no constituyen efectos causales ni reemplazan un análisis multivariable.
+
+La Figura \ref{fig:kmeans} muestra que K-Means aportó una lectura diferenciada de los perfiles. El espacio clínico/paciente presentó mayor tendencia al agrupamiento y mayor silhouette promedio (0,2405) que el espacio completo (0,0973), mientras que la incorporación de variables del implante y del tratamiento aumentó el solapamiento. La supervivencia observada más baja correspondió al perfil clínico asociado con diabetes y mayor edad, con 86,7\%, y al perfil completo que conservó esa composición, también con 86,7\%. Los valores más altos fueron 93,7\% en el cluster clínico 2 y 92,9\% en el cluster completo 3. Además de describir perfiles, esta exploración sirvió como insumo para considerar variables agregadas de riesgo, geométricas y de protocolo utilizadas posteriormente en LightGBM. Estas variables se incorporaron a la matriz analítica, pero los clusters no se utilizaron como clases supervisadas ni como categorías clínicas; tampoco se utilizaron resultados del holdout para elegir el umbral.
+
+El ACM produjo una lectura diferente. La Figura \ref{fig:acm-scree} muestra que las dos primeras dimensiones explicaron 5,66\% y 5,30\% de la inercia, respectivamente, con un acumulado de solo 10,96\%, y sin una dimensión dominante posterior. La Figura \ref{fig:acm-categorias} permite observar algunas proximidades entre modalidades, como \texttt{Type\_4}, \texttt{bone\_augmentation = 1}, tabaquismo intenso e higiene pobre en la zona negativa de la primera dimensión. Sin embargo, esas posiciones describen coocurrencias parciales y no produjeron la diferenciación cualitativa de perfiles que se esperaba obtener como resultado exploratorio. A diferencia de K-Means, el ACM no aportó una lectura suficientemente clara para orientar la construcción de variables agregadas ni para separar modalidades según supervivencia o falla.
+
+Estos resultados delimitan el alcance de la exploración: K-Means aportó perfiles descriptivos útiles para formular decisiones posteriores, mientras que el ACM funcionó principalmente como evidencia de que la representación factorial de dos dimensiones era débil para este conjunto. Ninguno de los dos métodos demuestra causalidad, y sus resultados dependen de las variables activas, la codificación y las transformaciones utilizadas.
+
+\subsection{Desempeño predictivo}
+
+La Tabla \ref{tab:modelos} compara la regresión logística completa optimizada y la ejecución principal de LightGBM en el holdout común, y agrega las dos configuraciones de sensibilidad. Las métricas de precision, recall y F1 dependen del umbral indicado. ROC-AUC y PR-AUC dependen de las probabilidades y se mantienen iguales entre las tres configuraciones de LightGBM porque el cambio se aplica después de producirlas.
+
+\begin{table}[H]
+\centering
+\caption{Desempeño en el holdout común de 1.400 registros}
+\label{tab:modelos}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Modelo y umbral & Accuracy & Precision falla & Recall falla & F1 falla & ROC-AUC & PR-AUC falla & Fuente \\
+\midrule
+Regresión logística completa optimizada, 0,5 & 0,6343 & 0,1188 & 0,4724 & 0,1899 & 0,6141 & 0,1425 & Holdout común \\
+LightGBM, 0,5 & 0,6650 & 0,1315 & 0,4803 & 0,2064 & 0,6435 & 0,1382 & Holdout común \\
+LightGBM, 0,4460346 (F1 entrenamiento/desarrollo) & 0,5679 & 0,1312 & 0,6693 & 0,2194 & 0,6435 & 0,1382 & Comparación de umbrales \\
+LightGBM, 0,9 manual & 0,9093 & 0,0000 & 0,0000 & 0,0000 & 0,6435 & 0,1382 & Comparación de umbrales \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Con umbral 0,5, LightGBM superó a la regresión logística en accuracy, precision, recall, F1 y ROC-AUC, pero obtuvo una PR-AUC ligeramente menor. La diferencia no debe describirse como una superioridad absoluta: las métricas resumen propiedades distintas y la PR-AUC es especialmente relevante ante la prevalencia baja de la falla. La PR-AUC de 0,1382 se encuentra por encima de la prevalencia de falla de 0,0904, pero continúa siendo baja en términos absolutos. El modelo ordena algunos casos de mayor riesgo por encima de otros, aunque la separación es limitada.
+
+La Figura \ref{fig:pr} muestra la curva Precision--Recall del ensamble de 50 boosters en el holdout. Los trazos tenues corresponden a las curvas de los miembros individuales, mientras que la curva destacada se calcula a partir de la probabilidad de falla agregada, obtenida como el promedio de las salidas de los 50 modelos. Esta representación permite observar tanto la variación entre miembros como el comportamiento de la predicción combinada. La figura muestra que el ensamble puede ordenar algunos casos de falla por encima de otros, aunque con capacidad limitada.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/lgbm_pr_curve_holdout.png}
+    \caption{Curva Precision--Recall de LightGBM para la clase falla en el holdout. La curva destacada corresponde a la probabilidad promedio del ensamble de 50 boosters y la leyenda informa una PR-AUC de 0,1382. Los trazos tenues muestran las curvas de los miembros individuales y la figura resume el compromiso entre precision y recall para la clase minoritaria.}
+    \label{fig:pr}
+\end{figure}
+
+Como diagnóstico complementario, las predicciones del holdout se agruparon en diez deciles según la probabilidad estimada de supervivencia. La supervivencia observada aumentó en términos generales hacia los deciles superiores, lo que respalda una capacidad parcial de ordenamiento. Sin embargo, las probabilidades mostraron un desajuste frente a las frecuencias observadas: en el primer decil la supervivencia predicha promedio fue de 34,94\% frente a 84,29\% observada; en el quinto fue de 54,89\% frente a 92,86\%; y en el décimo fue de 83,96\% frente a 97,86\%. Dado que \texttt{is\_unbalance = true} repondera la clase positiva durante el ajuste, las probabilidades pueden quedar desplazadas hacia valores mayores de falla y menores de supervivencia. Este mecanismo es compatible con el desajuste observado por deciles, aunque no lo demuestra por sí solo. El desajuste observado no se explica necesariamente por un único mecanismo y debe interpretarse junto con la prevalencia, la capacidad de ranking y la variabilidad de cada decil. En consecuencia, el diagnóstico no permite afirmar calibración clínica. El análisis es exploratorio y no reemplaza una evaluación formal y externa de calibración.
+
+El diagnóstico por deciles se reporta aquí para LightGBM. Aunque la regresión logística también exploró ponderados de clase mediante \texttt{class\_weight}, no se realizó un análisis equivalente de calibración para ese modelo. Por lo tanto, no se formula una conclusión comparativa sobre la calibración de ambos modelos; la comparación se centra en el ranking y en el desempeño bajo los umbrales evaluados.
+
+\subsection{Efecto del umbral e implicancias prácticas}
+
+El diagnóstico por deciles mostró que las probabilidades del ensamble no están completamente calibradas. Por ello, los umbrales que siguen deben interpretarse como puntos de corte operativos sobre el ordenamiento producido por el modelo, y no como niveles absolutos de riesgo clínico. En particular, un umbral de 0,9 no significa necesariamente una probabilidad calibrada del 90\% de falla, sino la aplicación de ese corte a la salida del modelo.
+
+El umbral principal 0,5, el umbral alternativo 0,4460346 definido por maximización de F1 de falla en el flujo de entrenamiento/desarrollo y el umbral manual 0,9 se aplicaron sobre las mismas probabilidades del ensamble. La Tabla \ref{tab:umbral} muestra la matriz de confusión y las métricas dependientes del corte. Con 0,5 se marcaron 464 de los 1\,400 casos como potenciales fallas: se recuperaron 61 fallas, quedaron 66 sin detectar y se produjeron 403 falsos positivos. Con 0,4460346 se marcaron 648 casos, se recuperaron 85 fallas, quedaron 42 sin detectar y se produjeron 563 falsos positivos. Con 0,9 no se marcó ningún caso: los 1\,273 registros de supervivencia quedaron correctamente clasificados, pero las 127 fallas quedaron sin detectar.
+
+\begin{table}[H]
+\centering
+\caption{Comparación de umbrales de LightGBM en el holdout}
+\label{tab:umbral}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Umbral & Marcados & TP & TN & FP & FN & Precision falla & Recall falla & F1 falla \\
+\midrule
+0,5 & 464 & 61 & 870 & 403 & 66 & 0,1315 & 0,4803 & 0,2064 \\
+0,4460346 (F1 entrenamiento/desarrollo) & 648 & 85 & 710 & 563 & 42 & 0,1312 & 0,6693 & 0,2194 \\
+0,9 & 0 & 0 & 1\,273 & 0 & 127 & 0,0000 & 0,0000 & 0,0000 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+El AUC-ROC evalúa la calidad del ranking del modelo: mide si asigna probabilidades más altas a los casos verdaderamente positivos que a los negativos, independientemente del umbral de corte. Solo cambiaría si los hiperparámetros o las características alteraran la capacidad discriminativa del modelo. La matriz de confusión, en cambio, depende de \texttt{predicted\_failure}, que se obtiene al comparar \texttt{prob\_failure\_10y} con el umbral. Por eso, el AUC puede permanecer igual mientras la matriz cambia.
+
+El comportamiento observado coincide con la regla de decisión: un umbral más bajo marca más casos y puede aumentar la detección de fallas, aunque también eleva los falsos positivos; un umbral más alto reduce las alertas y puede dejar más fallas sin detectar. El umbral 0,4460346, definido por maximización de F1 de falla en el flujo de entrenamiento/desarrollo y aplicado luego al holdout, aumentó el recall y el F1 del holdout respecto de 0,5, pero también aumentó los falsos positivos. El umbral 0,9, seleccionado manualmente, no recuperó ninguna falla en el holdout, pese a que el modelo mantuvo un ROC-AUC de 0,6435 y una PR-AUC de 0,1382. Esto evidencia que el umbral no mejora el ordenamiento de las probabilidades; únicamente cambia la conversión de probabilidad a etiqueta.
+
+La traducción de estos resultados a una decisión odontológica no consiste en buscar un umbral universal de probabilidad. Las recomendaciones de mantenimiento de implantes promueven una evaluación individual del riesgo y un seguimiento cuya frecuencia puede aumentar ante tabaquismo, diabetes subóptimamente controlada, antecedentes periodontales o restauraciones complejas; no establecen que un valor único de riesgo predicho deba activar una intervención determinada \citep{sdcep2026implants,efp2023periimplant}. En ese marco, una alerta del modelo podría concebirse, en una investigación futura, como un criterio para revisar la historia clínica, reforzar el control o valorar un seguimiento más estrecho. No equivaldría por sí misma a diagnosticar una falla, indicar una extracción o modificar el tratamiento.
+
+Los tres cortes permiten ilustrar decisiones operativas distintas. El umbral 0,4460346 favorece una política de cribado más amplia: en este holdout generó 648 alertas, recuperó 85 de 127 fallas y dejó 42 sin detectar, pero produjo 563 falsos positivos. El umbral 0,5 constituye la referencia intermedia del experimento, con 464 alertas, 61 fallas recuperadas y 403 falsos positivos. El umbral 0,9 representa una política muy restrictiva: no generó alertas, por lo que no recuperó ninguna falla. En términos operativos, un falso negativo sería un implante que posteriormente falla sin haber generado una alerta para revisión; un falso positivo sería una alerta sobre un implante que sobrevive y que podría motivar una revisión adicional innecesaria. Estos escenarios permiten discutir qué tipo de decisión favorece cada corte sin asignarles costos clínicos que no fueron medidos.
+
+La elección de un umbral debería relacionarse con la acción que se pretende tomar y con el balance aceptable entre omisiones y alertas. El análisis de curvas de decisión propone estudiar ese balance mediante el beneficio neto en un rango de probabilidades umbral, donde el umbral representa la relación entre el perjuicio de actuar sin necesidad y el perjuicio de no actuar ante un caso de riesgo \citep{vickers2006decision}. En este trabajo no se definió una acción clínica, no se estimaron costos monetarios, clínicos ni éticos, no se evaluó la calibración en una cohorte externa y no se consultó a profesionales. Por eso, los cortes se presentan como escenarios estadísticos y no como una recomendación médica; una etapa posterior debería combinar calibración, validación externa, decisión clínica explícita y análisis de beneficio neto.
+
+\subsection{Importancia y explicabilidad}
+
+La importancia por gain de LightGBM se calculó a partir de los boosters persistidos y se promedió entre sus miembros. La Figura \ref{fig:importance} ubica en los primeros lugares el torque de inserción, la relación longitud-diámetro, el proxy de área superficial, la edad y el proxy de volumen, seguidos por higiene oral, longitud y diámetro del implante. La presencia conjunta de variables geométricas, clínicas y del implante indica que el modelo utilizó señales de distintos dominios, pero no permite establecer cuál es más relevante fuera de esta especificación. Gain mide el uso de una variable en la construcción de los árboles y no informa por sí mismo la dirección de la asociación ni constituye una estimación de efecto clínico.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/lgbm_importancia_variables.png}
+    \caption{Veinte variables principales por importancia gain en LightGBM. Los nombres se conservan en su forma original para mantener la correspondencia con las variables analíticas y el preprocesamiento aplicado. La figura resume el promedio de gain de los boosters del ensamble.}
+    \label{fig:importance}
+\end{figure}
+
+La Tabla \ref{tab:importance} transcribe las diez primeras variables del ranking y permite verificar los valores principales de la figura. La magnitud de gain no permite concluir que una variable cause la falla, que sea estable en otra población o que deba usarse como criterio clínico aislado.
+
+\begin{table}[H]
+\centering
+\caption{Diez variables principales por gain promedio de LightGBM}
+\label{tab:importance}
+\small
+\begin{tabular}{lr}
+\toprule
+Variable & Gain \\
+\midrule
+\texttt{insertion\_torque\_ncm} & 24\,047,25 \\
+\texttt{implant\_aspect\_ratio} & 21\,554,76 \\
+\texttt{implant\_surface\_area\_proxy} & 21\,387,16 \\
+\texttt{age} & 21\,059,33 \\
+\texttt{implant\_volume\_proxy} & 17\,072,91 \\
+\texttt{oral\_hygiene} & 16\,388,36 \\
+\texttt{implant\_length\_mm} & 14\,057,91 \\
+\texttt{implant\_diameter\_mm} & 12\,342,64 \\
+\texttt{diabetes} & 11\,515,98 \\
+\texttt{placement\_timing} & 9\,156,54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Figura \ref{fig:shap} resume las contribuciones SHAP medias absolutas de las variables principales y colorea su dirección promedio. Oral hygiene, torque de inserción, diabetes y bruxismo aparecen entre las señales de mayor magnitud, aunque sus posiciones y colores no deben interpretarse como un ranking causal. La dirección agregada tampoco debe confundirse con el efecto de una categoría específica: una variable categórica u ordinal puede mostrar contribuciones de signos distintos para distintos registros. Además, la contribución SHAP explica la predicción del modelo dentro de esta muestra; no identifica una causa.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/lgbm_shap_direccion_variables.png}
+    \caption{Dirección e intensidad promedio de las contribuciones SHAP para LightGBM en el holdout. El color indica si el promedio de la contribución se orienta hacia falla o supervivencia. La figura resume la magnitud y la dirección promedio de las contribuciones del modelo.}
+    \label{fig:shap}
+\end{figure}
+
+Como control de interpretabilidad, la regresión logística ofrece una lectura lineal de signos. La Figura \ref{fig:logit} presenta los coeficientes de mayor magnitud en la especificación completa. Las modalidades \texttt{smoking\_status = Heavy}, \texttt{placement\_timing = Immediate}, \texttt{bone\_quality = Type\_4}, \texttt{oral\_hygiene = Poor}, junto con género masculino y diabetes, aparecen orientadas hacia mayores log-odds de falla dentro de la codificación utilizada, mientras que algunas superficies del implante y la higiene buena aparecen en sentido contrario. En particular, la mención de \texttt{Type\_4} describe una asociación del modelo con esa categoría original y no permite concluir por sí sola que se trate de una medida clínica validada de baja calidad ósea. Estas orientaciones son asociativas y dependen de la codificación y de la categoría de referencia.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/logit_coeficientes_completa.png}
+    \caption{Coeficientes de mayor magnitud de la regresión logística completa, expresados en log-odds de falla. La figura permite contrastar la lectura lineal de signos con las medidas de importancia del modelo de árboles.}
+    \label{fig:logit}
+\end{figure}
+
+La convergencia parcial entre variables clínicas, geométricas y de protocolo sugiere que la señal predictiva no se concentra en un único atributo. Sin embargo, la concordancia entre literatura y modelo no es validación externa. El dataset es sintético, el modelo se evaluó sobre un único holdout y las medidas de importancia no incluyen por sí mismas estabilidad entre muestras, calibración clínica ni estimación de incertidumbre.
+
+\subsection{Limitaciones del estudio}
+
+La primera limitación es la naturaleza sintética del conjunto. La descripción de la competencia utiliza la expresión realista para indicar una estructura inspirada en estudios, pero el análisis no demuestra que las distribuciones marginales, las asociaciones conjuntas o la relación target-predictores reproduzcan una población clínica real \citep{kaggleDentalImplant}. En consecuencia, el desempeño de 0,6435 de ROC-AUC y 0,1382 de PR-AUC no debe trasladarse a pacientes.
+
+La segunda limitación es el alcance muestral. El análisis se restringió a los 7\,000 registros de trabajo locales y excluyó el test separado de 3\,000 registros porque no se conoce su target. Aunque el tamaño de trabajo es suficiente para ejecutar el pipeline, los registros no constituyen una muestra clínica multicéntrica validada y el modo de generación del conjunto puede introducir sesgo de espectro. La proporción de falla de 9,04\% también condiciona precision, PR-AUC y la estabilidad de las métricas de la clase positiva.
+
+La tercera limitación se relaciona con la granularidad de los datos. El archivo contiene variables clínicas, del implante y del procedimiento, pero la auditoría realizada no convierte esas columnas en una historia longitudinal ni en un registro de seguimiento clínico completo. El horizonte aparece resumido en un target binario a diez años; no se estimaron curvas de supervivencia, tiempos exactos de falla ni censura. Esta limitación se formula sobre el formato observado del archivo y no implica que la fuente original carezca de información adicional fuera de la versión local.
+
+La cuarta limitación es metodológica. La evaluación externa no está disponible, el holdout proviene del mismo conjunto de trabajo y la búsqueda de hiperparámetros se realizó dentro del desarrollo. La partición estratificada y el uso de predicciones fuera de muestra reducen ciertos riesgos, pero no reemplazan una validación externa. El diagnóstico exploratorio por deciles mostró un ordenamiento parcial, pero también un desajuste entre probabilidades y frecuencias observadas; por eso, las salidas no deben interpretarse como probabilidades clínicamente calibradas. Tampoco se estimaron intervalos de confianza ni estabilidad de importancias ante remuestreo.
+
+La quinta limitación concierne a la interpretación. K-Means y ACM son herramientas exploratorias y sus perfiles dependen de la codificación, escalado y variables activas. Gain, coeficientes logísticos y SHAP describen la relación entre predictores y salidas del modelo dentro de la muestra; ninguno prueba causalidad. Los papers clínicos revisados muestran que factores como tabaquismo, diabetes, bruxismo y condiciones periodontales pueden ser pertinentes en determinados estudios, pero sus poblaciones y diseños no autorizan a atribuir esas relaciones al dataset sintético de este proyecto \citep{french2021long,mahendra2025decoding,shahapur2024predictive,lyakhov2022neural}.
+
+\newpage
+\section{Conclusión}
+
+El trabajo buscó determinar si los datos disponibles permiten estimar la supervivencia a diez años de un implante e identificar variables informativas para dicha predicción. La respuesta es matizada. El flujo encontró una señal de ranking moderada: LightGBM alcanzó ROC-AUC de 0,6435 y PR-AUC de 0,1382 en el holdout, y con umbral 0,5 superó a la regresión logística completa optimizada en varias métricas de clasificación. Sin embargo, el recall de falla fue 0,4803 y la precision 0,1315, de modo que la capacidad de identificar correctamente la clase minoritaria sigue siendo limitada. El análisis de los umbrales complementó esta respuesta al mostrar cómo cambia la decisión final cuando se modifica el punto de corte sobre las mismas probabilidades.
+
+En relación con el objetivo de examinar si existía señal multivariable, en el holdout analizado ambos modelos obtuvieron un ROC-AUC superior a 0,5 y las variables informativas se distribuyeron entre dominios clínicos, del paciente, del implante y del procedimiento. La señal fue moderada y no constituye evidencia de desempeño clínico externo ni una prueba inferencial de superioridad frente al azar. En relación con el objetivo de evaluar las categorías asociadas con mayor riesgo, el AED mostró un apoyo descriptivo: tabaquismo intenso presentó una tasa de falla de 17,6\%, diabetes presente de 13,3\% y la categoría \texttt{Type\_4} de \texttt{bone\_quality} de 13,3\%, todas por encima de la tasa global de falla de 9,04\%. Si esta etiqueta siguiera la clasificación de Lekholm--Zarb, podría ser compatible con una calidad ósea baja, pero la fuente sintética no permite verificar esa correspondencia. Por ello, estas comparaciones se interpretan como asociaciones descriptivas del conjunto y no prueban causalidad ni excluyen la influencia del tamaño de cada categoría o de otras variables.
+
+La comparación entre modelos mostró una ventaja dependiente de la métrica y del punto de corte. LightGBM mejoró a la regresión logística en accuracy, precision, recall, F1 y ROC-AUC con el umbral principal, pero no en PR-AUC. Por lo tanto, no se concluye una superioridad universal: las métricas resumen propiedades distintas y la PR-AUC sigue siendo especialmente relevante ante la prevalencia baja de la falla. El diagnóstico por deciles mostró un desajuste entre probabilidades y frecuencias observadas, por lo que no permite afirmar calibración clínica. El análisis de umbrales mostró que aplicar al holdout el punto de corte 0,4460346, definido por maximización de F1 de falla en el flujo de entrenamiento/desarrollo, aumentó las alertas de 464 a 648 y el recall de 0,4803 a 0,6693, mientras que pasar a 0,9 redujo las alertas a cero y el recall a cero. En una lectura operativa, el primer corte podría servir como escenario de revisión más amplia y el segundo como escenario restrictivo, pero ninguno define por sí mismo una conducta odontológica. Este resultado ilustra que la selección del umbral debe separarse de la calidad del ranking, la calibración y los objetivos de error explícitos.
+
+K-Means permitió describir perfiles clínicos y completos con tasas de supervivencia descriptivamente diferentes entre algunos grupos, mientras que ACM mostró asociaciones categóricas parciales, baja inercia acumulada en sus dos primeras dimensiones y no produjo una diferenciación cualitativa clara de los perfiles. La importancia por gain y SHAP ubicó variables del paciente, del implante y del procedimiento entre las señales informativas. Estos resultados son útiles para organizar hipótesis y diseñar análisis posteriores, pero no para afirmar causalidad ni recomendar intervenciones.
+
+El trabajo futuro debería incorporar cohortes clínicas reales y multicéntricas, validación externa, seguimiento longitudinal, evaluación de calibración, incertidumbre y estabilidad de las explicaciones. También debería definir con especialistas la acción asociada a una alerta, los costos relativos de falsos positivos y falsos negativos y el rango de umbrales clínicamente plausible; con esas definiciones podría evaluarse el beneficio neto mediante curvas de decisión. Hasta que esas condiciones se cumplan, el presente informe debe entenderse como la evaluación reproducible de un flujo de aprendizaje automático sobre datos sintéticos.
+
+\newpage
+\renewcommand{\refname}{Bibliografía}
+\bibliographystyle{plainnat}
+\bibliography{referencias}
+
+\newpage
+\appendix
+\section{Código y materiales de reproducibilidad}
+
+El código fuente, los notebooks, las configuraciones de LightGBM, los scripts de análisis en R y los archivos de entorno utilizados en este trabajo están disponibles en el repositorio de GitHub:
+
+\url{https://github.com/idomogalla/supervivencia_implante}
+
+\end{document}

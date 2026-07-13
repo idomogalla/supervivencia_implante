@@ -1,0 +1,43 @@
+# Ignorar todo por defecto. Solo se habilitan explícitamente los archivos
+# necesarios para el repositorio y la reproducción del análisis.
+*
+
+# Archivos de control y documentación del repositorio
+!.gitignore
+!README.md
+
+# Dependencias de Python y R
+!pyproject.toml
+!uv.lock
+!R/
+!R/**
+!R/renv.lock
+
+# Código Python y configuraciones
+!main.py
+!src/
+!src/**
+!config.yaml
+!config_090.yaml
+!config_f1.yaml
+
+# Notebooks incluidos en el análisis
+!Clustering.ipynb
+!EDA.ipynb
+!RegLog.ipynb
+
+# Documentación, informe y figuras
+!docs/
+!docs/**
+
+# Entornos y archivos locales de R
+R/renv/
+R/.Rproj.user/
+R/.RData
+R/.Rhistory
+R/.Ruserdata
+R/.Rprofile
+*.RData
+*.Rhistory
+*.Ruserdata
+*.Rproj.user/

@@ -1,0 +1,25 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {section}{\numberline {1}Introducción}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Contexto y motivación científica}{2}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Objetivos y pregunta de investigación}{2}{subsection.1.2}%
+\contentsline {section}{\numberline {2}Marco teórico}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Supervivencia implantaria y factores asociados}{4}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Modelos y técnicas exploratorias}{5}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Clasificación probabilística y desbalance}{5}{subsection.2.3}%
+\contentsline {section}{\numberline {3}Metodología}{7}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Fuente, alcance y estructura de los datos}{7}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Preprocesamiento y limpieza de datos}{8}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Construcción de las matrices predictoras y selección de características}{8}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Partición, evaluación y selección del umbral}{9}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Métodos estadísticos y criterios de evaluación}{10}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Análisis exploratorio de datos (AED)}{11}{subsection.3.6}%
+\contentsline {subsection}{\numberline {3.7}K-Means y Análisis de Correspondencias Múltiples}{12}{subsection.3.7}%
+\contentsline {subsection}{\numberline {3.8}Modelos supervisados}{15}{subsection.3.8}%
+\contentsline {section}{\numberline {4}Resultados y discusión}{18}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Análisis exploratorio, perfiles y señales del target}{18}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Desempeño predictivo}{18}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Efecto del umbral e implicancias prácticas}{20}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Importancia y explicabilidad}{21}{subsection.4.4}%
+\contentsline {subsection}{\numberline {4.5}Limitaciones del estudio}{24}{subsection.4.5}%
+\contentsline {section}{\numberline {5}Conclusión}{26}{section.5}%
+\contentsline {section}{\numberline {A}Código y materiales de reproducibilidad}{32}{appendix.A}%

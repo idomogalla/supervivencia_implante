@@ -1,0 +1,385 @@
+---
+title: "Análisis de Correspondencia Múltiple"
+author: "Ignacio Domogalla"
+lang: es
+output:
+   html_document:
+     toc: yes
+     code_folding: show
+     toc_float: yes
+     df_print: paged
+     theme: united
+     code_download: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(message = FALSE)
+knitr::opts_chunk$set(warning = FALSE)
+
+library(tidyverse)
+library(factoextra)
+library(FactoMineR)
+library(anacor)
+library(ggrepel)
+```
+
+El Análisis de Correspondencias Múltiples (ACM) se utiliza para explorar asociaciones entre varias variables categóricas. A diferencia de un análisis supervisado, no busca predecir una variable objetivo, sino representar en un espacio factorial las relaciones entre categorías. Categorías cercanas en el plano tienden a aparecer en perfiles de pacientes similares, mientras que categorías alejadas del origen suelen aportar más a la diferenciación de los perfiles.
+
+## Preparación de los datos
+
+Cargamos el dataset.
+
+```{r}
+set.seed(32)
+
+dataset <- read_csv('../data/dataset.csv')
+
+head(dataset)
+```
+
+Nos quedamos con las variables categóricas que describen el perfil clínico del paciente, las condiciones anatómicas y las características técnicas del implante.
+
+```{r}
+categorias <- c(
+  "gender",
+  "smoking_status",
+  "diabetes",
+  "vitamin_d_deficiency",
+  "history_periodontitis",
+  "bruxism",
+  "oral_hygiene",
+  "bone_quality",
+  "jaw_location",
+  "implant_surface",
+  "placement_timing",
+  "bone_augmentation",
+  "loading_protocol",
+  "restoration_type"
+)
+
+data <- dataset %>%
+  dplyr::select(dplyr::all_of(categorias)) %>%
+  dplyr::mutate(dplyr::across(dplyr::everything(), as.factor)) %>%
+  as.data.frame()
+
+head(data)
+```
+
+Antes de aplicar el ACM se revisa la cantidad de niveles por variable. Esto es importante porque el ACM trabaja sobre categorías: variables con muchas modalidades o modalidades muy poco frecuentes pueden dominar la representación factorial o generar puntos extremos difíciles de interpretar.
+
+```{r}
+niveles <- purrr::map_dfr(names(data), function(v) {
+  tibble::tibble(
+    variable = v,
+    n_niveles = nlevels(data[[v]]),
+    niveles = paste(levels(data[[v]]), collapse = ", ")
+  )
+})
+
+niveles
+```
+
+Además de contar niveles, se revisa la frecuencia de cada modalidad. Esta tabla ayuda a detectar categorías minoritarias que pueden aparecer alejadas del origen del plano factorial y tener una interpretación más inestable.
+
+```{r}
+frecuencias_categorias <- purrr::map_dfr(names(data), function(v) {
+  data %>%
+    dplyr::count(categoria = .data[[v]], name = "n") %>%
+    dplyr::mutate(
+      variable = v,
+      porcentaje = n / sum(n)
+    ) %>%
+    dplyr::select(variable, categoria, n, porcentaje)
+})
+
+frecuencias_categorias %>%
+  dplyr::arrange(variable, dplyr::desc(n))
+```
+
+## Matriz de Burt
+
+Exploramos los cruces entre categorías usando una tabla de Burt.
+
+La matriz de Burt cruza todas las variables categóricas entre sí. Los bloques fuera de la diagonal representan asociaciones entre pares de variables, mientras que los bloques diagonales corresponden al cruce de cada variable consigo misma. Por eso no se interpreta como una única tabla de contingencia clásica ni se usa directamente para un test chi-cuadrado global.
+
+```{r}
+burt <- burtTable(data)
+burt_matriz <- as.matrix(burt)
+burt_recorte <- burt_matriz[1:min(12, nrow(burt_matriz)), 1:min(12, ncol(burt_matriz))]
+
+dim(burt_matriz)
+
+burt_recorte
+```
+
+Por legibilidad se muestra solo un recorte de la matriz en la salida tabular y en el gráfico siguiente. La matriz completa tiene demasiadas modalidades para ser leída celda por celda en un único plano.
+
+```{r}
+# Grafico de un recorte de la matriz de Burt
+burt2 <- as.table(burt_recorte)
+gplots::balloonplot(
+  burt2,
+  main = 'Recorte de la matriz de Burt',
+  label = FALSE,
+  show.margins = FALSE,
+  dotcolor = "pink",
+  text.size = 0.7,
+  colsrt = 45,
+  colmar = 2.5
+)
+```
+
+Los tests chi-cuadrado se aplican sobre tablas de contingencia de dos variables. No se aplica un único chi-cuadrado sobre la matriz de Burt completa, porque esta matriz repite observaciones en múltiples cruces e incluye bloques diagonales de cada variable consigo misma.
+
+## Ajuste del ACM e inercia
+
+```{r}
+data.acm <- MCA(data, graph = FALSE)
+summary(data.acm)
+```
+
+```{r}
+eig <- get_eigenvalue(data.acm)
+orientacion_dim1 <- -1
+eig
+```
+
+La Dim.1 explica `r round(eig[1, "variance.percent"], 2)`% de la inercia y la Dim.2 explica `r round(eig[2, "variance.percent"], 2)`%. En conjunto, el plano Dim.1-Dim.2 resume `r round(eig[2, "cumulative.variance.percent"], 2)`% de la variabilidad categórica total. Este porcentaje bajo es esperable en ACM con muchas variables y modalidades, porque la variabilidad se distribuye entre varias dimensiones. Por lo tanto, el plano principal debe interpretarse como una síntesis exploratoria parcial, no como una representación completa de toda la estructura de asociaciones.
+
+Como el signo de los ejes en un ACM es arbitrario, la Dim.1 se invierte en el gráfico principal por cos² y en las tablas para facilitar la lectura conjunta de las modalidades.
+
+```{r}
+fviz_screeplot(data.acm, addlabels = TRUE)
+```
+
+## Categorías en el plano factorial
+
+El biplot completo se conserva como referencia general, pero la lectura principal se basa en gráficos filtrados y tablas de contribución. Cuando hay muchas modalidades, interpretar todas las etiquetas al mismo tiempo puede inducir a conclusiones visuales poco robustas.
+
+```{r}
+fviz_mca_biplot(
+  data.acm,
+  label = "var",
+  repel = TRUE,
+  col.ind = 'gray',
+  invisible = "quali"
+)
+```
+
+Para evitar una lectura saturada del plano factorial, se muestran solo las categorías con mayor calidad de representación o mayor contribución. El cos² indica qué tan bien queda representada una categoría en el plano seleccionado; la contribución indica cuánto aporta esa categoría a la construcción de las dimensiones.
+
+```{r}
+modalidades_acm <- as.data.frame(data.acm$var$coord) %>%
+  tibble::rownames_to_column("modalidad") %>%
+  dplyr::rename_with(make.names) %>%
+  dplyr::bind_cols(
+    as.data.frame(data.acm$var$cos2) %>%
+      dplyr::rename_with(~ paste0("cos2_", make.names(.x)))
+  ) %>%
+  dplyr::mutate(
+    coord_dim1 = orientacion_dim1 * Dim.1,
+    coord_dim2 = Dim.2,
+    cos2_plano = cos2_Dim.1 + cos2_Dim.2
+  )
+
+modalidades_top_cos2 <- modalidades_acm %>%
+  dplyr::slice_max(cos2_plano, n = 20, with_ties = FALSE)
+
+ggplot(
+  modalidades_top_cos2,
+  aes(x = coord_dim1, y = coord_dim2, color = cos2_plano, label = modalidad)
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey55") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey55") +
+  geom_point(size = 2.8) +
+  ggrepel::geom_text_repel(size = 3.2, max.overlaps = Inf) +
+  scale_color_gradientn(
+    colors = c("#00AFBB", "#E7B800", "#FC4E07"),
+    name = "cos2"
+  ) +
+  labs(
+    title = "ACM: modalidades categoricas mejor representadas",
+    x = sprintf("Dim.1 (%.2f%%)", eig[1, "variance.percent"]),
+    y = sprintf("Dim.2 (%.2f%%)", eig[2, "variance.percent"])
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    panel.grid.minor = element_blank()
+  )
+```
+
+El gráfico por cos² es la referencia principal para interpretar la posición de las modalidades en el plano orientado. El gráfico por contribución se conserva como salida secundaria para identificar qué categorías pesan más en la construcción de los ejes.
+
+```{r}
+fviz_mca_var(
+  data.acm,
+  col.var = "contrib",
+  gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+  repel = TRUE,
+  select.var = list(contrib = 20)
+)
+```
+
+```{r}
+# Análisis de variables según contribución a dimensión 1
+fviz_contrib(
+  data.acm,
+  choice = "var",
+  axes = 1,
+  top = 15
+)
+```
+
+```{r}
+# Análisis de variables según contribución a dimensión 2
+fviz_contrib(
+  data.acm,
+  choice = "var",
+  axes = 2,
+  top = 15
+)
+```
+
+```{r}
+# Análisis de variables según contribución a dimensiones 1 y 2
+fviz_contrib(
+  data.acm,
+  choice = "var",
+  axes = 1:2,
+  top = 15
+)
+```
+
+Las tablas siguientes conectan la posición de cada categoría con su contribución. El signo de la coordenada indica de qué lado del eje se ubica la modalidad; la contribución indica cuánto pesa en la construcción de ese eje; y el cos² indica la calidad de representación sobre esa dimensión.
+
+```{r}
+var_coord <- as.data.frame(data.acm$var$coord) %>%
+  tibble::rownames_to_column("categoria") %>%
+  dplyr::rename_with(make.names)
+
+var_contrib <- as.data.frame(data.acm$var$contrib) %>%
+  tibble::rownames_to_column("categoria") %>%
+  dplyr::rename_with(make.names)
+
+var_cos2 <- as.data.frame(data.acm$var$cos2) %>%
+  tibble::rownames_to_column("categoria") %>%
+  dplyr::rename_with(make.names)
+
+categorias_resumen <- var_coord %>%
+  dplyr::mutate(
+    coord_dim1 = orientacion_dim1 * Dim.1,
+    coord_dim2 = Dim.2
+  ) %>%
+  dplyr::select(categoria, coord_dim1, coord_dim2) %>%
+  dplyr::left_join(
+    var_contrib %>%
+      dplyr::select(categoria, contrib_dim1 = Dim.1, contrib_dim2 = Dim.2),
+    by = "categoria"
+  ) %>%
+  dplyr::left_join(
+    var_cos2 %>%
+      dplyr::select(categoria, cos2_dim1 = Dim.1, cos2_dim2 = Dim.2),
+    by = "categoria"
+  )
+
+categorias_resumen %>%
+  dplyr::arrange(dplyr::desc(contrib_dim1)) %>%
+  dplyr::select(categoria, coord_dim1, contrib_dim1, cos2_dim1) %>%
+  dplyr::slice_head(n = 10)
+```
+
+```{r}
+categorias_resumen %>%
+  dplyr::arrange(dplyr::desc(contrib_dim2)) %>%
+  dplyr::select(categoria, coord_dim2, contrib_dim2, cos2_dim2) %>%
+  dplyr::slice_head(n = 10)
+```
+
+En estos resultados, la Dim.1 orientada contrapone `Type_1` y `Type_2`, ubicadas hacia valores negativos, con `Type_4`, ubicada hacia valores positivos. En ese mismo lado positivo también aparecen `Heavy`, `Poor` e `history_periodontitis_1`, lo que conecta el eje con tabaquismo, higiene oral y antecedente periodontal. La Dim.2 separa sobre todo un patrón anatómico-quirúrgico: `Type_4` y `bone_augmentation_1` aparecen hacia valores superiores, mientras que `Type_1`, `Type_2` y `bone_augmentation_0` se ubican hacia valores inferiores. Esta lectura describe una tendencia exploratoria parcial de coocurrencia entre modalidades; no implica una clasificación ni una separación robusta de individuos.
+
+## Variables asociadas a cada dimensión
+
+```{r}
+eta2 <- as.data.frame(data.acm$var$eta2) %>%
+  tibble::rownames_to_column("variable") %>%
+  dplyr::rename_with(make.names)
+
+eta2 %>%
+  dplyr::arrange(dplyr::desc(Dim.1)) %>%
+  dplyr::select(variable, Dim.1, Dim.2, Dim.3)
+```
+
+```{r}
+eta2_largo <- eta2 %>%
+  tidyr::pivot_longer(
+    cols = dplyr::all_of(c("Dim.1", "Dim.2", "Dim.3")),
+    names_to = "dimension",
+    values_to = "eta2"
+  )
+
+eta2_largo %>%
+  dplyr::group_by(dimension) %>%
+  dplyr::arrange(dplyr::desc(eta2), .by_group = TRUE) %>%
+  dplyr::slice_head(n = 5) %>%
+  dplyr::ungroup()
+```
+
+El eta² confirma la lectura visual del plano. La Dim.1 está principalmente asociada con `history_periodontitis`, `oral_hygiene` y `smoking_status`. La Dim.2 no está dominada solo por calidad ósea: también aparece con fuerza `bone_augmentation`, con un eta² levemente superior al de `bone_quality`. Esto sugiere que el segundo eje resume un patrón anatómico-quirúrgico, vinculado tanto a la calidad del hueso como a la necesidad de aumento óseo. La Dim.3 no se interpreta en el plano principal, pero muestra asociación con variables como `gender`, `loading_protocol`, `smoking_status`, `bone_quality` y `diabetes`; por eso podría revisarse en un plano Dim.1-Dim.3 o Dim.2-Dim.3 si se quisiera profundizar.
+
+## Análisis de individuos
+
+La proyección de individuos se interpreta con cautela, ya que cada punto representa un paciente resumido por sus categorías. Al colorear por variables relevantes, como calidad ósea o antecedente de periodontitis, se observa si esas categorías tienden a ocupar regiones diferenciadas del espacio factorial. Estas variables forman parte activa del ACM, por lo que el coloreo ayuda a interpretar los ejes, pero no funciona como una validación externa de separación entre grupos.
+
+```{r}
+# Análisis de individuos
+fviz_mca_ind(
+  data.acm,
+  geom = "point",
+  label = "none",
+  invisible = "quali",
+  col.ind = "cos2",
+  gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+  alpha.ind = 0.55,
+  pointsize = 1,
+  repel = FALSE
+# select.ind = list(contrib = 400)
+)
+```
+
+```{r}
+fviz_mca_ind(
+  data.acm,
+  geom = "point",
+  label = "none",
+  habillage = data$bone_quality,
+  addEllipses = TRUE,
+  ellipse.type = "confidence",
+  palette = "jco",
+  alpha.ind = 0.45,
+  pointsize = 1,
+  repel = FALSE
+)
+```
+
+```{r}
+fviz_mca_ind(
+  data.acm,
+  geom = "point",
+  label = "none",
+  habillage = data$history_periodontitis,
+  addEllipses = TRUE,
+  ellipse.type = "confidence",
+  palette = "jco",
+  alpha.ind = 0.45,
+  pointsize = 1,
+  repel = FALSE
+)
+```
+
+Los gráficos por individuos no muestran grupos perfectamente separados, sino gradientes con solapamiento. Esto es coherente con un ACM exploratorio: la coloración por periodontitis desplaza parcialmente a los pacientes con antecedente hacia una zona del plano, mientras que la calidad ósea muestra diferencias más visibles sobre la Dim.2, especialmente para `Type_4`. La nube de puntos sugiere tendencias de coocurrencia, pero no alcanza para clasificar pacientes de forma determinística.
+
+## Conclusión
+
+El ACM permitió sintetizar asociaciones entre variables categóricas del perfil clínico, anatómico y técnico de los implantes. La primera dimensión captura principalmente un eje periodontal-conductual, asociado con antecedentes de periodontitis, higiene oral y tabaquismo. La segunda dimensión resume un eje anatómico-quirúrgico, vinculado con calidad ósea y aumento óseo. Como las dos primeras dimensiones explican solo `r round(eig[2, "cumulative.variance.percent"], 2)`% de la inercia total, los resultados deben interpretarse como una visualización exploratoria de asociaciones entre modalidades y no como una clasificación definitiva de pacientes. Las asociaciones observadas pueden complementar el análisis de clustering, pero no implican causalidad ni sustituyen pruebas específicas por pares o modelos supervisados.
